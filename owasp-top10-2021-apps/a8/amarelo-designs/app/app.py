@@ -1,48 +1,60 @@
+
 # coding: utf-8
 
-from flask import Flask, request, make_response, render_template, redirect, flash
-import uuid
-import pickle
-import base64
+import os
+import hmac
+
+from flask import Flask, redirect, render_template, request, session
+
 app = Flask(__name__)
+
+secret_key = os.environ.get("FLASK_SECRET_KEY")
+admin_username = os.environ.get("ADMIN_USERNAME")
+admin_password = os.environ.get("ADMIN_PASSWORD")
+
+if not secret_key:
+    raise RuntimeError("FLASK_SECRET_KEY must be set to a strong, private value")
+
+if not admin_username or not admin_password:
+    raise RuntimeError("ADMIN_USERNAME and ADMIN_PASSWORD must be set")
+
+app.config.update(
+    SECRET_KEY=secret_key,
+    SESSION_COOKIE_NAME="sessionId",
+)
 
 
 @app.route("/")
 def ola():
     return render_template('index.html')
 
-@app.route("/admin", methods=['GET','POST'])
+
+@app.route("/admin", methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        username = request.values.get('username')
-        password = request.values.get('password')
-    
-        if username == "admin" and password == "admin":
-            token = str(uuid.uuid4().hex)
-            cookie = { "username":username, "admin":True, "sessionId":token }
-            pickle_resultado = pickle.dumps(cookie)
-            encodedSessionCookie = base64.b64encode(pickle_resultado)
-            resp = make_response(redirect("/user"))
-            resp.set_cookie("sessionId", encodedSessionCookie)
-            return resp
+        username = request.values.get('username', '')
+        password = request.values.get('password', '')
 
-        else:
-            return redirect("/admin")
+        valid_username = hmac.compare_digest(username, admin_username)
+        valid_password = hmac.compare_digest(password, admin_password)
 
-    else:
-        return render_template('admin.html')
+        if valid_username and valid_password:
+            session.clear()
+            session.update({"username": username, "admin": True})
+            return redirect("/user")
+
+        return redirect("/admin")
+
+    return render_template('admin.html')
+
 
 @app.route("/user", methods=['GET'])
 def userInfo():
-    cookie = request.cookies.get("sessionId")
-    if cookie == None:
+    if session.get("admin") is not True:
         return "Não Autorizado!"
-    cookie = pickle.loads(base64.b64decode(cookie))
 
     return render_template('user.html')
-    
-
 
 
 if __name__ == '__main__':
-    app.run(debug=True,host='0.0.0.0')
+    app.run(debug=False, host='0.0.0.0')

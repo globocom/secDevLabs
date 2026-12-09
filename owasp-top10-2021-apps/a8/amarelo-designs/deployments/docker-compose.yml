@@ -10,7 +10,11 @@ services:
     ports:
       - "10008:5000"
       - "9051:9051"
-    networks: 
+    environment:
+      FLASK_SECRET_KEY: "amarelo-designs-lab-secret-key-2026-8f3a9c2d7e4b1a6c"
+      ADMIN_USERNAME: "admin"
+      ADMIN_PASSWORD: "admin"
+    networks:
       - a8_net
     restart: always
 
