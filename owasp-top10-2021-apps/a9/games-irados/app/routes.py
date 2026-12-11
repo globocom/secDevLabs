@@ -19,6 +19,7 @@ from model.password import Password
 from model.db import DataBase
 import logging
 import os
+from util.logger import log_security_event
 
 from flask_cors import CORS, cross_origin
 from model.db import DataBase
@@ -70,19 +71,37 @@ def logout():
     session.clear()
     return redirect('/login')
 
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        username = request.form.get('username').encode('utf-8')
-        psw = Password(request.form.get('password').encode('utf-8'))
+        username_text = request.form.get('username', '').strip()
+        username = username_text.encode('utf-8')
+        psw = Password(request.form.get('password', '').encode('utf-8'))
+
         user_password, success = database.get_user_password(username)
-        if not success or user_password == None or not psw.validate_password(str(user_password[0])):
+
+        if not success or user_password is None or not psw.validate_password(str(user_password[0])):
+            log_security_event(
+                event="login_failed",
+                result="failure",
+                username=username_text
+            )
             flash("Usuario ou senha incorretos", "danger")
             return render_template('login.html')
+
         session['username'] = username
+
+        log_security_event(
+            event="login_success",
+            result="success",
+            username=username_text
+        )
+
         return redirect('/home')
     else:
         return render_template('login.html')
+
 
 @app.route('/register', methods=['GET', 'POST'])
 def newuser():
@@ -112,23 +131,48 @@ def newuser():
 def home():
     return render_template('index.html')
 
+
 @app.route('/coupon', methods=['GET', 'POST'])
 @login_required
 def cupom():
     if request.method == 'POST':
         coupon = request.form.get('coupon')
-        rows, success = database.get_game_coupon(coupon, session.get('username'))
-        if not success or rows == None or rows == 0:
+        username = session.get('username')
+
+        rows, success = database.get_game_coupon(coupon, username)
+
+        if not success or rows is None or rows == 0:
+            log_security_event(
+                event="coupon_validation",
+                result="failure",
+                username=username
+            )
             flash("Cupom invalido", "danger")
             return render_template('coupon.html')
-        game, success = database.get_game(coupon, session.get('username'))
-        if not success or game == None:
+
+        game, success = database.get_game(coupon, username)
+
+        if not success or game is None:
+            log_security_event(
+                event="coupon_validation",
+                result="failure",
+                username=username
+            )
             flash("Cupom invalido", "danger")
             return render_template('coupon.html')
+
+        log_security_event(
+            event="coupon_validation",
+            result="success",
+            username=username
+        )
+
         flash("Voce ganhou {}".format(game[0]), "primary")
         return render_template('coupon.html')
+
     else:
         return render_template('coupon.html')
+
 
 if __name__ == '__main__':
     dbEndpoint = os.environ.get('MYSQL_ENDPOINT')
